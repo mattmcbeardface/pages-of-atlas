@@ -343,7 +343,9 @@ public abstract class IrisTransformPatcherMixin {
              * main(): POA still needs it to derive local_mid_uv.
              */
             Matcher transformedMainEntry =
-                MAIN_ENTRY_PATTERN.matcher(source);
+                Pattern.compile(
+                    "\\bvoid\\s+(?:iris_depthMain|main)\\s*\\(\\s*(?:void\\s*)?\\)"
+                ).matcher(source);
 
             if (transformedMainEntry.find()) {
                 int transformedMain =
@@ -1276,7 +1278,7 @@ public abstract class IrisTransformPatcherMixin {
                 + "        return pagesofatlas_normalTextureGrad("
                 + "uv, dcdxdcdy.xy, dcdxdcdy.zw);\n"
                 + "    }\n"
-                + "    return pagesofatlas_normalTexture(uv, LOD);\n"
+                + "    return pagesofatlas_normalTextureLod(uv, LOD);\n"
                 + "}\n\n"
             );
         }
@@ -1286,8 +1288,8 @@ public abstract class IrisTransformPatcherMixin {
                 "vec4 pagesofatlas_specularTexture2D_POMSwitch("
                 + "vec2 uv, vec4 dcdxdcdy, bool ifPOM, float LOD) {\n"
                 + "    if (ifPOM) {\n"
-                + "        return pagesofatlas_specularTextureLod("
-                + "uv, 0.0);\n"
+                + "        return pagesofatlas_specularTextureGrad("
+                + "uv, dcdxdcdy.xy, dcdxdcdy.zw);\n"
                 + "    }\n"
                 + "    return pagesofatlas_specularTextureLod(uv, LOD);\n"
                 + "}\n\n"
@@ -1313,6 +1315,18 @@ public abstract class IrisTransformPatcherMixin {
             source.replaceAll(
                 "\\btextureGrad\\s*\\(\\s*normals\\s*,",
                 "pagesofatlas_normalTextureGrad("
+            );
+
+        source =
+            source.replaceAll(
+                "\\btexture2DLod\\s*\\(\\s*normals\\s*,",
+                "pagesofatlas_normalTextureLod("
+            );
+
+        source =
+            source.replaceAll(
+                "\\btextureLod\\s*\\(\\s*normals\\s*,",
+                "pagesofatlas_normalTextureLod("
             );
 
         source =
@@ -1560,6 +1574,22 @@ public abstract class IrisTransformPatcherMixin {
                 + "        return textureGrad(u_BlockNormalTex3, uv, dx, dy);\n"
                 + "    }\n"
                 + "    return textureGrad(normals, uv, dx, dy);\n"
+                + "}\n\n"
+
+                + "vec4 pagesofatlas_normalTextureLod(vec2 uv, float lod) {\n"
+                + "    if (pagesofatlas_page == 0u) {\n"
+                + "        return textureLod(normals, uv, lod);\n"
+                + "    }\n"
+                + "    if (pagesofatlas_page == 1u) {\n"
+                + "        return textureLod(u_BlockNormalTex1, uv, lod);\n"
+                + "    }\n"
+                + "    if (pagesofatlas_page == 2u) {\n"
+                + "        return textureLod(u_BlockNormalTex2, uv, lod);\n"
+                + "    }\n"
+                + "    if (pagesofatlas_page == 3u) {\n"
+                + "        return textureLod(u_BlockNormalTex3, uv, lod);\n"
+                + "    }\n"
+                + "    return textureLod(normals, uv, lod);\n"
                 + "}\n\n"
             );
         }

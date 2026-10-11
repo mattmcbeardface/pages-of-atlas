@@ -2,6 +2,7 @@ package com.pagesofatlas.mixin;
 
 import com.pagesofatlas.PagesOfAtlasIrisPbrCompat;
 import com.pagesofatlas.PagesOfAtlasPbrDemand;
+import com.pagesofatlas.PagesOfAtlasPbrFallbackTextures;
 import com.pagesofatlas.PagesOfAtlasPbrPages;
 import com.pagesofatlas.PagesOfAtlasRegistry;
 
@@ -61,6 +62,16 @@ public abstract class MinecraftFrameMixin {
         if (!PagesOfAtlasPbrDemand.required()) {
             return;
         }
+
+        int maxMipLevel =
+            PagesOfAtlasRegistry
+                .uploadBundle(TextureAtlas.LOCATION_BLOCKS)
+                .map(bundle -> bundle.combined().mipLevel())
+                .orElse(0);
+
+        PagesOfAtlasPbrFallbackTextures.ensure(
+            maxMipLevel
+        );
 
         PagesOfAtlasPbrPages.buildRequestedPages();
     }

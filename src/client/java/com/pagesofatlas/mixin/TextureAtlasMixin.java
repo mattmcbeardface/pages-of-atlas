@@ -355,10 +355,21 @@ public abstract class TextureAtlasMixin {
             );
 
             /*
-             * Do not cancel here. If our upload fails,
-             * Minecraft gets a chance to execute its normal
-             * upload path rather than immediately crashing.
+             * The combined preparation may be a logical 32768x32768
+             * virtual atlas. Letting vanilla continue here would turn a
+             * recoverable paged-upload error into an unsafe monolithic GPU
+             * allocation, so fail the reload explicitly instead.
              */
+
+            if (t instanceof Error error) {
+                throw error;
+            }
+
+            throw new IllegalStateException(
+                "PagesOfAtlas physical upload failed; refusing a monolithic atlas fallback for "
+                    + location,
+                t
+            );
 
         } finally {
             pagesofatlas$internalUpload.set(false);

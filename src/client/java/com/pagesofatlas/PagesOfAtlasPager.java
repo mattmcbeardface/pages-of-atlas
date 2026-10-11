@@ -58,16 +58,9 @@ public final class PagesOfAtlasPager {
                 null
             );
 
-        if (
+        PagesOfAtlasPagingPolicy.validatePhysicalPageCount(
             baseline.pages().size()
-                > PagesOfAtlasVirtualAtlas.PAGE_COUNT
-        ) {
-            throw new IllegalStateException(
-                "The 32K virtual atlas supports exactly four cells, but baseline packing needs "
-                    + baseline.pages().size()
-                    + " pages"
-            );
-        }
+        );
 
         List<Holder<T>> holders =
             new ArrayList<>();
@@ -240,6 +233,34 @@ public final class PagesOfAtlasPager {
 
         java.util.function.Predicate<Holder<T>> available =
             candidate -> !used.contains(candidate);
+
+        /*
+         * Preserve the baseline packing whenever a target page
+         * already contains an available anchor. Moving sprites
+         * after packing cannot reclaim their allocated regions.
+         */
+
+        for (Placement<T> placement : target.placements()) {
+            if (!placement.name().equals(preferred)) {
+                continue;
+            }
+
+            for (Holder<T> candidate : holders) {
+                if (available.test(candidate)
+                    && candidate.entry == placement.entry()) {
+                    return candidate;
+                }
+            }
+        }
+
+        for (Placement<T> placement : target.placements()) {
+            for (Holder<T> candidate : holders) {
+                if (available.test(candidate)
+                    && candidate.entry == placement.entry()) {
+                    return candidate;
+                }
+            }
+        }
 
         return holders.stream()
             .filter(available)

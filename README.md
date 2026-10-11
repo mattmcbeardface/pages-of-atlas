@@ -89,7 +89,7 @@ Patrix.
 Other resource packs that exceed the normal block-atlas texture-size limit may
 also benefit from Pages of Atlas.
 
-Minecraft 26.2 painting packs are also supported. Painting fronts can be spread
+Minecraft 26.3 painting packs are also supported. Painting fronts can be spread
 across physical atlas pages while their back and edge texture remains available
 on the same page, including paintings whose individual textures are several
 thousand pixels wide or tall.
@@ -105,9 +105,10 @@ Minecraft shader configurations.
 
 Testing has included shader environments such as:
 
-- Complementary
-- SEUS PBR
-- BSL
+- Complementary Unbound
+- Photon
+- Solas
+- Shrimple
 
 Shader compatibility is an active area of development. Because shader packs can
 implement their rendering pipelines differently, individual shader packs may
@@ -120,12 +121,16 @@ version when reporting the issue.
 
 Pages of Atlas currently targets:
 
-- Minecraft 26.2
+- Minecraft 26.3
 - Fabric Loader 0.19.3 or newer
-- Fabric API 0.156.0 or newer
-- Iris 1.11.2 or newer
-- Sodium 0.9.1 or newer
+- Fabric API 0.161.0 or newer
+- Iris 1.11.7 or newer
+- Sodium 0.9.3-alpha.1 or newer
 - Java 25
+
+The current 0.4.2 artifact is version-specific and is not advertised for
+Minecraft 26.2 or earlier. Existing releases for older Minecraft versions
+remain available separately.
 
 Additional rendering or resource-pack mods may be required depending on the
 resource pack and shader configuration being used.

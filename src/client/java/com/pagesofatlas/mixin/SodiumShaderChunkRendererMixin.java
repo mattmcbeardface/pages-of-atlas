@@ -52,9 +52,6 @@ public abstract class SodiumShaderChunkRendererMixin {
             BindGroupLayout.builder()
                 .withUniform("u_BlockTex", UniformType.COMBINED_IMAGE_SAMPLER)
 
-                .withUniform("u_BlockNormalTex0", UniformType.COMBINED_IMAGE_SAMPLER)
-                .withUniform("u_BlockSpecularTex0", UniformType.COMBINED_IMAGE_SAMPLER)
-
                 .withUniform("u_BlockNormalTex1", UniformType.COMBINED_IMAGE_SAMPLER)
                 .withUniform("u_BlockSpecularTex1", UniformType.COMBINED_IMAGE_SAMPLER)
 

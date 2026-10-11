@@ -13,9 +13,11 @@ public final class PagesOfAtlasVirtualAtlas {
 
     private PagesOfAtlasVirtualAtlas() {}
 
-    public static final int CELL_SIZE = 16_384;
+    public static final int CELL_SIZE =
+        PagesOfAtlasPagingPolicy.MAX_PHYSICAL_BLOCK_ATLAS_SIZE;
     public static final int VIRTUAL_SIZE = 32_768;
-    public static final int PAGE_COUNT = 4;
+    public static final int PAGE_COUNT =
+        PagesOfAtlasPagingPolicy.MAX_PHYSICAL_BLOCK_ATLAS_PAGES;
 
     public static boolean selectForCurrentStitch(
         Identifier atlas,

@@ -14,9 +14,9 @@ import org.lwjgl.opengl.GL33C;
  *   page 3
  *
  * PBR:
- *   normal/specular pages 0-3
+ *   normal/specular overflow pages 1-3
  *
- * Page 0 diffuse remains Sodium/Iris's ordinary block atlas sampler.
+ * Page 0 diffuse and PBR remain Iris's ordinary terrain samplers.
  */
 public final class PagesOfAtlasTextureUnits {
 
@@ -32,9 +32,9 @@ public final class PagesOfAtlasTextureUnits {
                 );
 
             /*
-             * We reserve eleven fragment units:
+             * We reserve nine fragment units:
              *
-             * 8 PBR
+             * 6 PBR
              * 3 diffuse
              */
             if (maxUnits < 16) {
@@ -46,14 +46,6 @@ public final class PagesOfAtlasTextureUnits {
         }
 
         return maxUnits;
-    }
-
-    public static int normal0() {
-        return maxUnits() - 11;
-    }
-
-    public static int specular0() {
-        return maxUnits() - 10;
     }
 
     public static int normal1() {
@@ -97,9 +89,6 @@ public final class PagesOfAtlasTextureUnits {
     ) {
         Set<Integer> result =
             new HashSet<>(original);
-
-        result.add(normal0());
-        result.add(specular0());
 
         result.add(normal1());
         result.add(specular1());

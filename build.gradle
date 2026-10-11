@@ -49,6 +49,13 @@ dependencies {
 
 }
 
+sourceSets {
+	test {
+		compileClasspath += sourceSets.client.output
+		runtimeClasspath += sourceSets.client.output
+	}
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version
@@ -60,6 +67,31 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
+}
+
+tasks.register("pagingPolicyTest", JavaExec) {
+	group = "verification"
+	description = "Runs the dependency-free virtual-atlas paging policy regression suite."
+	dependsOn tasks.named("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "com.pagesofatlas.PagesOfAtlasPagingPolicyTest"
+}
+
+tasks.register("pbrPolicyTest", JavaExec) {
+	group = "verification"
+	description = "Runs NativeImage encoding, LabPBR mip, and sampler-assignment regressions."
+	dependsOn tasks.named("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "com.pagesofatlas.PagesOfAtlasPbrPolicyTest"
+}
+
+tasks.named("test", Test) {
+	failOnNoDiscoveredTests = false
+}
+
+tasks.named("check") {
+	dependsOn tasks.named("pagingPolicyTest")
+	dependsOn tasks.named("pbrPolicyTest")
 }
 
 java {

@@ -151,7 +151,11 @@ public final class PagesOfAtlasPbrPages {
             new PagesOfAtlasPbrPage(
                 page,
                 pagePlan.width(),
-                pagePlan.height()
+                pagePlan.height(),
+                PagesOfAtlasRegistry
+                    .uploadBundle(TextureAtlas.LOCATION_BLOCKS)
+                    .map(bundle -> bundle.combined().mipLevel())
+                    .orElse(0)
             );
 
         try {
@@ -275,16 +279,15 @@ public final class PagesOfAtlasPbrPages {
     private static void closeDetached(
         List<PagesOfAtlasPbrPage> detached
     ) {
-        if (detached.isEmpty()) {
-            return;
-        }
-
         Runnable close = () -> {
             RenderSystem.assertOnRenderThread();
 
             for (PagesOfAtlasPbrPage page : detached) {
                 page.close();
             }
+
+            PagesOfAtlasPbrFallbackTextures.clear();
+            PagesOfAtlasIrisSamplerBindings.clearDiagnostics();
         };
 
         if (RenderSystem.isOnRenderThread()) {

@@ -2,6 +2,53 @@
 
 Notable user-facing changes to Pages of Atlas are documented here.
 
+## [0.4.2] - 2026-10-11
+
+0.4.2 is a Minecraft 26.3 correctness release for oversized block atlases and
+Iris/LabPBR rendering through the RenderPearl backend.
+
+### Fixed
+
+- Enforced the 16384x16384 physical block-atlas page ceiling before packing,
+  including on GPUs that report support for larger individual textures.
+- Prevented failed paging or physical uploads from falling through to an unsafe
+  monolithic 32768x32768 block-atlas allocation.
+- Preserved packed-page anchor selection so high-resolution sprites remain on
+  their authoritative physical pages.
+- Corrected RenderPearl 2D texture allocation for neutral PBR fallbacks and
+  complete mip-level allocation.
+- Restored Iris terrain-program bindings for all paged diffuse, normal, and
+  specular texture samplers without shader-pack-specific conditions.
+- Added the six Iris-late PBR sampler descriptors to matching RenderPearl
+  backend and frontend pipeline interfaces, allowing physical texture views to
+  reach solid, cutout, translucent, and shadow terrain draws.
+- Corrected LabPBR neutral-normal channel encoding and mip generation for
+  normal, specular, and POM data.
+- Preserved gradient and explicit-LOD sampling while routing POM, normal, and
+  specular lookups through physical atlas pages.
+- Correctly selects the first declared frame from animated PBR companion
+  textures during initial overflow-page upload.
+
+### Reliability and validation
+
+- Added regression coverage for page-size policy, the four-page limit, safe
+  failure behavior, the Minecraft 26.3 texture-allocation contract, LabPBR mip
+  semantics, Iris sampler units, RenderPearl pipeline registration, and actual
+  `FrontendRenderPass` texture-view delivery.
+- Validated Patrix 256x with all four diffuse pages, normal/specular mapping,
+  POM, shader switching, Complementary Unbound, and Photon on Minecraft 26.3.
+
+### Compatibility and known limits
+
+- This artifact targets Minecraft 26.3, Fabric Loader 0.19.3 or newer, Fabric
+  API 0.161.0 or newer, Iris 1.11.7 or newer, Sodium 0.9.3-alpha.1 or newer,
+  and Java 25.
+- A logical block atlas remains limited to four physical pages.
+- High-resolution PBR pages have substantial VRAM requirements, and initial
+  synchronous page construction can cause temporary rendering stalls.
+- Overflow-page animated PBR companions currently upload their initial frame;
+  animation advancement remains unsupported.
+
 ## [0.4.0] - 2026-10-03
 
 0.4.0 replaces the previous direct multi-page block-atlas rendering model with
@@ -165,6 +212,7 @@ RenderPearl rendering backend.
 - Targets Minecraft 26.2, Fabric Loader 0.19.3 or newer, Fabric API 0.156.0 or
   newer, and Java 25.
 
+[0.4.2]: https://github.com/mattmcbeardface/pages-of-atlas/releases/tag/v0.4.2-26.3
 [0.4.0]: https://github.com/mattmcbeardface/pages-of-atlas/releases/tag/v0.4.0-26.3
 [0.3.15]: https://github.com/mattmcbeardface/pages-of-atlas/releases/tag/v0.3.15
 [0.3.14]: https://github.com/mattmcbeardface/pages-of-atlas/releases/tag/v0.3.14

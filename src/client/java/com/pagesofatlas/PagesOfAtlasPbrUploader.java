@@ -10,6 +10,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
+import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -23,16 +25,17 @@ import net.minecraft.server.packs.resources.ResourceManager;
 public final class PagesOfAtlasPbrUploader {
 
     /*
-     * Iris PBRType defaults:
+     * Iris LabPBR semantic defaults expressed through Minecraft
+     * 26.3's NativeImage ARGB API:
      *
-     * NORMAL   = 0x7F7FFFFF
+     * NORMAL   = RGBA(127,127,255,255) = ARGB 0xFF7F7FFF
      * SPECULAR = 0x00000000
      */
     private static final int DEFAULT_NORMAL =
-        0x7F7FFFFF;
+        PagesOfAtlasPbrPolicy.NEUTRAL_NORMAL_ARGB;
 
     private static final int DEFAULT_SPECULAR =
-        0x00000000;
+        PagesOfAtlasPbrPolicy.DEFAULT_SPECULAR_ARGB;
 
     /*
      * Keep PBR uploads bounded so command submission overhead is
@@ -59,12 +62,11 @@ public final class PagesOfAtlasPbrUploader {
             );
 
         if (placements.isEmpty()) {
-            PagesOfAtlasClient.LOGGER.warn(
-                "[PBR UPLOAD] Page {} has no POA placements",
-                page.page()
+            throw new IllegalStateException(
+                "PBR page "
+                    + page.page()
+                    + " has no authoritative POA placements"
             );
-
-            return;
         }
 
         page.allocate();
@@ -84,173 +86,16 @@ public final class PagesOfAtlasPbrUploader {
             page.page()
         );
 
-        final int stripeHeight = 256;
-
-        try (
-            NativeImage stripe =
-                new NativeImage(
-                    page.width(),
-                    Math.min(
-                        stripeHeight,
-                        page.height()
-                    ),
-                    false
-                )
-        ) {
-            /*
-             * NORMAL
-             *
-             * Batch every neutral normal stripe into one command
-             * encoder and submit once for the complete page.
-             *
-             * Keep both the reusable full stripe and any possible
-             * short final stripe alive until submit().
-             */
-            stripe.fillRect(
-                0,
-                0,
-                stripe.getWidth(),
-                stripe.getHeight(),
-                DEFAULT_NORMAL
-            );
-
-            NativeImage shortNormalStripe = null;
-
-            try {
-                CommandEncoder encoder =
-                    RenderSystem.getDevice()
-                        .createCommandEncoder();
-
-                for (
-                    int y = 0;
-                    y < page.height();
-                    y += stripeHeight
-                ) {
-                    int remaining =
-                        Math.min(
-                            stripeHeight,
-                            page.height() - y
-                        );
-
-                    NativeImage uploadStripe =
-                        stripe;
-
-                    /*
-                     * Page heights are normally multiples of 256,
-                     * but retain safe handling for a short final
-                     * stripe.
-                     */
-                    if (remaining != stripe.getHeight()) {
-                        shortNormalStripe =
-                            new NativeImage(
-                                page.width(),
-                                remaining,
-                                false
-                            );
-
-                        shortNormalStripe.fillRect(
-                            0,
-                            0,
-                            shortNormalStripe.getWidth(),
-                            shortNormalStripe.getHeight(),
-                            DEFAULT_NORMAL
-                        );
-
-                        uploadStripe =
-                            shortNormalStripe;
-                    }
-
-                    encoder.writeToTexture(
-                        page.normalTexture(),
-                        uploadStripe,
-                        0,
-                        0,
-                        0,
-                        y
-                    );
-                }
-
-                encoder.submit();
-
-            } finally {
-                if (shortNormalStripe != null) {
-                    shortNormalStripe.close();
-                }
-            }
-
-            /*
-             * The normal upload has now been submitted, so it is
-             * safe to reuse and recolor the stripe for SPECULAR.
-             *
-             * Again, queue every stripe first and submit only once.
-             */
-            stripe.fillRect(
-                0,
-                0,
-                stripe.getWidth(),
-                stripe.getHeight(),
-                DEFAULT_SPECULAR
-            );
-
-            NativeImage shortSpecularStripe = null;
-
-            try {
-                CommandEncoder encoder =
-                    RenderSystem.getDevice()
-                        .createCommandEncoder();
-
-                for (
-                    int y = 0;
-                    y < page.height();
-                    y += stripeHeight
-                ) {
-                    int remaining =
-                        Math.min(
-                            stripeHeight,
-                            page.height() - y
-                        );
-
-                    NativeImage uploadStripe =
-                        stripe;
-
-                    if (remaining != stripe.getHeight()) {
-                        shortSpecularStripe =
-                            new NativeImage(
-                                page.width(),
-                                remaining,
-                                false
-                            );
-
-                        shortSpecularStripe.fillRect(
-                            0,
-                            0,
-                            shortSpecularStripe.getWidth(),
-                            shortSpecularStripe.getHeight(),
-                            DEFAULT_SPECULAR
-                        );
-
-                        uploadStripe =
-                            shortSpecularStripe;
-                    }
-
-                    encoder.writeToTexture(
-                        page.specularTexture(),
-                        uploadStripe,
-                        0,
-                        0,
-                        0,
-                        y
-                    );
-                }
-
-                encoder.submit();
-
-            } finally {
-                if (shortSpecularStripe != null) {
-                    shortSpecularStripe.close();
-                }
-            }
-        }
+        initializeTexture(
+            page.normalTexture(),
+            page,
+            DEFAULT_NORMAL
+        );
+        initializeTexture(
+            page.specularTexture(),
+            page,
+            DEFAULT_SPECULAR
+        );
 
         int normalFound = 0;
         int normalUploaded = 0;
@@ -338,6 +183,70 @@ public final class PagesOfAtlasPbrUploader {
             scaled,
             failed
         );
+
+        if (failed > 0) {
+            throw new IllegalStateException(
+                "PBR page "
+                    + page.page()
+                    + " had "
+                    + failed
+                    + " required companion upload failures"
+            );
+        }
+    }
+
+    private static void initializeTexture(
+        com.mojang.renderpearl.api.textures.GpuTexture texture,
+        PagesOfAtlasPbrPage page,
+        int argb
+    ) {
+        final int stripeHeight = 256;
+
+        for (int level = 0; level <= page.maxMipLevel(); level++) {
+            int width =
+                PagesOfAtlasPbrPolicy.mipDimension(page.width(), level);
+            int height =
+                PagesOfAtlasPbrPolicy.mipDimension(page.height(), level);
+            int reusableHeight = Math.min(stripeHeight, height);
+
+            try (
+                NativeImage stripe =
+                    new NativeImage(width, reusableHeight, false)
+            ) {
+                stripe.fillRect(0, 0, width, reusableHeight, argb);
+                CommandEncoder encoder =
+                    RenderSystem.getDevice().createCommandEncoder();
+                List<NativeImage> shortStripes = new ArrayList<>();
+
+                try {
+                    for (int y = 0; y < height; y += stripeHeight) {
+                        int remaining = Math.min(stripeHeight, height - y);
+                        NativeImage upload = stripe;
+
+                        if (remaining != reusableHeight) {
+                            upload = new NativeImage(width, remaining, false);
+                            upload.fillRect(0, 0, width, remaining, argb);
+                            shortStripes.add(upload);
+                        }
+
+                        encoder.writeToTexture(
+                            texture,
+                            upload,
+                            level,
+                            0,
+                            0,
+                            y
+                        );
+                    }
+
+                    encoder.submit();
+                } finally {
+                    for (NativeImage shortStripe : shortStripes) {
+                        shortStripe.close();
+                    }
+                }
+            }
+        }
     }
 
     private static UploadResult uploadOne(
@@ -362,8 +271,9 @@ public final class PagesOfAtlasPbrUploader {
         Resource resource =
             resourceOptional.get();
 
-        NativeImage image = null;
+        NativeImage decodedImage = null;
         NativeImage uploadImage = null;
+        NativeImage[] mipImages = null;
 
         boolean scaled = false;
 
@@ -371,7 +281,7 @@ public final class PagesOfAtlasPbrUploader {
             InputStream stream =
                 resource.open()
         ) {
-            image =
+            decodedImage =
                 NativeImage.read(stream);
 
             /*
@@ -398,15 +308,7 @@ public final class PagesOfAtlasPbrUploader {
             var dimensions =
                 dimensionsOptional.get();
 
-            /*
-             * EXPERIMENT:
-             *
-             * The diffuse placement remains authoritative, but the
-             * physical PBR page is 1/N the diffuse resolution.
-             *
-             * Scaling the whole atlas and every sprite placement by
-             * the same factor preserves normalized UV coordinates.
-             */
+            /* The diffuse placement and full resolution are authoritative. */
             int divisor =
                 PagesOfAtlasPbrPage.PBR_RESOLUTION_DIVISOR;
 
@@ -422,13 +324,14 @@ public final class PagesOfAtlasPbrUploader {
                     dimensions.height() / divisor
                 );
 
-            if (
-                image.getWidth() == targetWidth
-                && image.getHeight() == targetHeight
-            ) {
-                uploadImage =
-                    image;
+            NativeImage sourceFrame =
+                firstFrame(resource, decodedImage);
 
+            if (
+                sourceFrame.getWidth() == targetWidth
+                && sourceFrame.getHeight() == targetHeight
+            ) {
+                uploadImage = sourceFrame;
             } else {
                 /*
                  * PBR companions sometimes differ in resolution from
@@ -446,11 +349,11 @@ public final class PagesOfAtlasPbrUploader {
                         false
                     );
 
-                image.resizeSubRectTo(
+                sourceFrame.resizeSubRectTo(
                     0,
                     0,
-                    image.getWidth(),
-                    image.getHeight(),
+                    sourceFrame.getWidth(),
+                    sourceFrame.getHeight(),
                     scaledImage
                 );
 
@@ -458,6 +361,10 @@ public final class PagesOfAtlasPbrUploader {
                     scaledImage;
 
                 scaled = true;
+            }
+
+            if (sourceFrame != decodedImage && sourceFrame != uploadImage) {
+                sourceFrame.close();
             }
             /*
              * Bounds safety.
@@ -532,30 +439,35 @@ public final class PagesOfAtlasPbrUploader {
              * upload batch. The batch keeps NativeImage memory alive
              * until its command encoder has been submitted.
              */
-            NativeImage queuedImage =
-                uploadImage;
+            mipImages =
+                PagesOfAtlasPbrMipmaps.generate(
+                    uploadImage,
+                    page.maxMipLevel(),
+                    type
+                );
 
-            NativeImage originalImage =
-                image;
+            com.mojang.renderpearl.api.textures.GpuTexture texture =
+                type == PagesOfAtlasPbrSourceResolver.Type.NORMAL
+                    ? page.normalTexture()
+                    : page.specularTexture();
 
-            uploadBatch.queue(
-                type
-                    == PagesOfAtlasPbrSourceResolver.Type.NORMAL
-                        ? page.normalTexture()
-                        : page.specularTexture(),
-                queuedImage,
-                destX,
-                destY,
-                originalImage != queuedImage
-                    ? originalImage
-                    : null
-            );
+            for (int level = 0; level < mipImages.length; level++) {
+                NativeImage mipImage = mipImages[level];
+                uploadBatch.queue(
+                    texture,
+                    mipImage,
+                    level,
+                    destX >> level,
+                    destY >> level
+                );
 
-            /*
-             * Ownership has transferred to uploadBatch.
-             */
+                mipImages[level] = null;
+            }
+
+            if (decodedImage == uploadImage) {
+                decodedImage = null;
+            }
             uploadImage = null;
-            image = null;
 
             return new UploadResult(
                 true,
@@ -564,7 +476,7 @@ public final class PagesOfAtlasPbrUploader {
                 false
             );
 
-        } catch (Throwable t) {
+        } catch (Exception t) {
             PagesOfAtlasClient.LOGGER.error(
                 "[PBR UPLOAD] Failed {} {}",
                 type,
@@ -575,17 +487,116 @@ public final class PagesOfAtlasPbrUploader {
             return UploadResult.FAILED;
 
         } finally {
+            PagesOfAtlasPbrMipmaps.close(mipImages);
+
             if (
                 uploadImage != null
-                && uploadImage != image
+                && uploadImage != decodedImage
+                && !uploadImage.isClosed()
             ) {
                 uploadImage.close();
             }
 
-            if (image != null) {
-                image.close();
+            if (decodedImage != null && !decodedImage.isClosed()) {
+                decodedImage.close();
             }
         }
+    }
+
+    /**
+     * Companion images may be animation sheets while the atlas slot stores a
+     * single frame. Decode the first declared frame exactly as Iris does for
+     * the initial atlas upload. Overflow animation advancement is outside
+     * this uploader; the initial frame must still never be treated as a full
+     * sprite and scaled into a distorted atlas slot.
+     */
+    private static NativeImage firstFrame(
+        Resource resource,
+        NativeImage image
+    ) throws Exception {
+        var animationOptional =
+            resource.metadata().getSection(
+                AnimationMetadataSection.TYPE
+            );
+
+        if (animationOptional.isEmpty()) {
+            return image;
+        }
+
+        AnimationMetadataSection animation =
+            animationOptional.get();
+        FrameSize frameSize =
+            animation.calculateFrameSize(
+                image.getWidth(),
+                image.getHeight()
+            );
+
+        if (
+            frameSize.width() == image.getWidth()
+            && frameSize.height() == image.getHeight()
+        ) {
+            return image;
+        }
+
+        if (
+            frameSize.width() <= 0
+            || frameSize.height() <= 0
+            || image.getWidth() % frameSize.width() != 0
+            || image.getHeight() % frameSize.height() != 0
+        ) {
+            throw new IllegalArgumentException(
+                "Invalid PBR animation frame "
+                    + frameSize.width()
+                    + "x"
+                    + frameSize.height()
+                    + " for sheet "
+                    + image.getWidth()
+                    + "x"
+                    + image.getHeight()
+            );
+        }
+
+        int frameIndex =
+            animation.frames()
+                .filter(frames -> !frames.isEmpty())
+                .map(frames -> frames.getFirst().index())
+                .orElse(0);
+        int framesPerRow = image.getWidth() / frameSize.width();
+        int frameCount =
+            framesPerRow
+                * (image.getHeight() / frameSize.height());
+
+        if (frameIndex < 0 || frameIndex >= frameCount) {
+            throw new IllegalArgumentException(
+                "PBR animation frame index "
+                    + frameIndex
+                    + " is outside 0.."
+                    + (frameCount - 1)
+            );
+        }
+
+        int sourceX =
+            (frameIndex % framesPerRow) * frameSize.width();
+        int sourceY =
+            (frameIndex / framesPerRow) * frameSize.height();
+        NativeImage frame =
+            new NativeImage(
+                frameSize.width(),
+                frameSize.height(),
+                false
+            );
+
+        for (int y = 0; y < frameSize.height(); y++) {
+            for (int x = 0; x < frameSize.width(); x++) {
+                frame.setPixel(
+                    x,
+                    y,
+                    image.getPixel(sourceX + x, sourceY + y)
+                );
+            }
+        }
+
+        return frame;
     }
 
     /*
@@ -605,17 +616,17 @@ public final class PagesOfAtlasPbrUploader {
         void queue(
             com.mojang.renderpearl.api.textures.GpuTexture texture,
             NativeImage image,
+            int mipLevel,
             int destX,
-            int destY,
-            NativeImage additionalImageToClose
+            int destY
         ) {
             pending.add(
                 new PendingPbrUpload(
                     texture,
                     image,
+                    mipLevel,
                     destX,
-                    destY,
-                    additionalImageToClose
+                    destY
                 )
             );
 
@@ -644,7 +655,7 @@ public final class PagesOfAtlasPbrUploader {
                     encoder.writeToTexture(
                         upload.texture(),
                         upload.image(),
-                        0,
+                        upload.mipLevel(),
                         0,
                         upload.destX(),
                         upload.destY()
@@ -658,17 +669,7 @@ public final class PagesOfAtlasPbrUploader {
                     PendingPbrUpload upload :
                     pending
                 ) {
-                    try {
-                        upload.image().close();
-                    } finally {
-                        if (
-                            upload.additionalImageToClose()
-                                != null
-                        ) {
-                            upload.additionalImageToClose()
-                                .close();
-                        }
-                    }
+                    upload.image().close();
                 }
 
                 pending.clear();
@@ -684,9 +685,9 @@ public final class PagesOfAtlasPbrUploader {
     private record PendingPbrUpload(
         com.mojang.renderpearl.api.textures.GpuTexture texture,
         NativeImage image,
+        int mipLevel,
         int destX,
-        int destY,
-        NativeImage additionalImageToClose
+        int destY
     ) {}
 
     private record UploadResult(

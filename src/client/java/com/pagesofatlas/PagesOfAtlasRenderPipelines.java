@@ -22,7 +22,8 @@ public final class PagesOfAtlasRenderPipelines {
      * Maximum physical block-atlas pages supported by
      * the current fixed shader sampler layout.
      */
-    public static final int MAX_BLOCK_PAGES = 4;
+    public static final int MAX_BLOCK_PAGES =
+        PagesOfAtlasPagingPolicy.MAX_PHYSICAL_BLOCK_ATLAS_PAGES;
 
 
     /*

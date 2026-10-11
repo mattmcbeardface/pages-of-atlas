@@ -27,6 +27,9 @@
     "IrisPipelinesMixin",
     "SodiumShaderChunkRendererMixin",
     "SodiumDefaultChunkRendererMixin",
+    "GlProgramAccessor",
+    "GlCommandEncoderMixin",
+    "PipelineBuilderMixin",
     "MinecraftFrameMixin",
     "ItemFeatureRendererMixin",
     "IrisProgramSamplersMixin"

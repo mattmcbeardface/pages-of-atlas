@@ -1,6 +1,5 @@
 package com.pagesofatlas;
 
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -23,8 +22,6 @@ public final class PagesOfAtlasPbrPage
     implements AutoCloseable {
 
     /*
-     * EXPERIMENT:
-     *
      * Keep the logical POA atlas dimensions separate from the
      * physical PBR texture dimensions.
      *
@@ -44,6 +41,7 @@ public final class PagesOfAtlasPbrPage
 
     private final int width;
     private final int height;
+    private final int maxMipLevel;
 
     private GpuTexture normalTexture;
     private GpuTextureView normalView;
@@ -54,7 +52,8 @@ public final class PagesOfAtlasPbrPage
     public PagesOfAtlasPbrPage(
         int page,
         int width,
-        int height
+        int height,
+        int maxMipLevel
     ) {
         this.page = page;
 
@@ -72,6 +71,8 @@ public final class PagesOfAtlasPbrPage
                 1,
                 height / PBR_RESOLUTION_DIVISOR
             );
+
+        this.maxMipLevel = Math.max(0, maxMipLevel);
     }
 
     public void allocate() {
@@ -81,32 +82,22 @@ public final class PagesOfAtlasPbrPage
             RenderSystem.getDevice();
 
         /*
-         * Start deliberately with ONE mip level.
-         *
-         * That lets us validate:
-         *
-         *   placement
-         *   PBR routing
-         *   memory behavior
-         *
-         * before introducing PBR-aware mip generation.
-         *
+         * Match the physical diffuse atlas's complete mip chain.
          * Usage 15 matches Minecraft/Iris atlas textures:
          *
          * COPY_DST | COPY_SRC |
          * TEXTURE_BINDING | RENDER_ATTACHMENT
          */
         this.normalTexture =
-            device.createTexture(
+            PagesOfAtlasTextureAllocation.createRgba8Texture2d(
+                device,
                 () ->
                     "PagesOfAtlas normal page "
                         + this.page,
                 15,
-                GpuFormat.RGBA8_UNORM,
                 this.width,
                 this.height,
-                1,
-                1
+                this.maxMipLevel
             );
 
         this.normalView =
@@ -115,16 +106,15 @@ public final class PagesOfAtlasPbrPage
             );
 
         this.specularTexture =
-            device.createTexture(
+            PagesOfAtlasTextureAllocation.createRgba8Texture2d(
+                device,
                 () ->
                     "PagesOfAtlas specular page "
                         + this.page,
                 15,
-                GpuFormat.RGBA8_UNORM,
                 this.width,
                 this.height,
-                1,
-                1
+                this.maxMipLevel
             );
 
         this.specularView =
@@ -133,10 +123,11 @@ public final class PagesOfAtlasPbrPage
             );
 
         PagesOfAtlasClient.LOGGER.info(
-            "[PBR PAGE] Allocated page {} PBR textures {}x{} from logical {}x{} (1/{})",
+            "[PBR PAGE] Allocated page {} PBR textures {}x{}, mip levels 0-{}, from logical {}x{} (1/{})",
             this.page,
             this.width,
             this.height,
+            this.maxMipLevel,
             this.logicalWidth,
             this.logicalHeight,
             PBR_RESOLUTION_DIVISOR
@@ -161,6 +152,10 @@ public final class PagesOfAtlasPbrPage
 
     public int height() {
         return this.height;
+    }
+
+    public int maxMipLevel() {
+        return this.maxMipLevel;
     }
 
     public GpuTexture normalTexture() {

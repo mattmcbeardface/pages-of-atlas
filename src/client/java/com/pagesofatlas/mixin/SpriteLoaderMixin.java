@@ -5,6 +5,7 @@ import com.pagesofatlas.NonOwningPagedTextureAtlasSprite;
 import com.pagesofatlas.LogicalVirtualAtlasSprite;
 import com.pagesofatlas.PagesOfAtlasClient;
 import com.pagesofatlas.PagesOfAtlasPager;
+import com.pagesofatlas.PagesOfAtlasPagingPolicy;
 import com.pagesofatlas.PagesOfAtlasRegistry;
 import com.pagesofatlas.PagesOfAtlasVirtualAtlas;
 
@@ -27,6 +28,7 @@ import net.minecraft.util.Mth;
 
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
@@ -58,13 +60,21 @@ public abstract class SpriteLoaderMixin {
                 )
             );
 
+    @Unique
+    private static final boolean pagesofatlas$LOG_PAGING_DECISIONS =
+        Boolean.getBoolean("pagesofatlas.debugPaging");
+
     @Shadow
     @Final
     private Identifier location;
 
     @Shadow
     @Final
+    @Mutable
     private int maxSupportedTextureSize;
+
+    @Unique
+    private int pagesofatlas$rendererReportedMaxTextureSize = -1;
 
     @Inject(
         method = "stitch",
@@ -194,13 +204,49 @@ public abstract class SpriteLoaderMixin {
 
         boolean virtualAtlas = false;
 
+        boolean blockAtlas =
+            location.equals(
+                net.minecraft.client.renderer.texture.TextureAtlas
+                    .LOCATION_BLOCKS
+            );
+
         try {
+            if (
+                blockAtlas
+                && pagesofatlas$rendererReportedMaxTextureSize < 0
+            ) {
+                pagesofatlas$rendererReportedMaxTextureSize =
+                    maxSupportedTextureSize;
+            }
+
+            int rendererReportedMax =
+                blockAtlas
+                    ? pagesofatlas$rendererReportedMaxTextureSize
+                    : maxSupportedTextureSize;
+
+            int packingLimit =
+                blockAtlas
+                    ? PagesOfAtlasPagingPolicy.blockPackingLimit(
+                        rendererReportedMax
+                    )
+                    : maxSupportedTextureSize;
+
+            if (blockAtlas) {
+                /*
+                 * SpriteLoader's vanilla stitch reads this same field after
+                 * the HEAD injection returns. Capping it here guarantees the
+                 * one-page vanilla path cannot expand beyond a PoA physical
+                 * page either.
+                 */
+                maxSupportedTextureSize = packingLimit;
+            }
+
             if (paintingBack != null) {
                 result =
                     PagesOfAtlasPager.packWithReplicatedEntry(
                         sprites,
-                        maxSupportedTextureSize,
-                        maxSupportedTextureSize,
+                        packingLimit,
+                        packingLimit,
                         mipLevel,
                         padding,
                         paintingBack
@@ -209,27 +255,69 @@ public abstract class SpriteLoaderMixin {
                 result =
                     PagesOfAtlasPager.pack(
                         sprites,
-                        maxSupportedTextureSize,
-                        maxSupportedTextureSize,
+                        packingLimit,
+                        packingLimit,
                         mipLevel,
                         padding
                     );
             }
 
+            int maxPreflightWidth =
+                result.pages().stream()
+                    .mapToInt(
+                        PagesOfAtlasPager.Page::width
+                    )
+                    .max()
+                    .orElse(0);
+
+            int maxPreflightHeight =
+                result.pages().stream()
+                    .mapToInt(
+                        PagesOfAtlasPager.Page::height
+                    )
+                    .max()
+                    .orElse(0);
+
+            boolean pagingRequired =
+                blockAtlas
+                    && PagesOfAtlasPagingPolicy.requiresBlockPaging(
+                        result.pages().size(),
+                        maxPreflightWidth,
+                        maxPreflightHeight
+                    );
+
+            if (
+                blockAtlas
+                && pagesofatlas$LOG_PAGING_DECISIONS
+            ) {
+                PagesOfAtlasClient.LOGGER.info(
+                    "[VIRTUAL ATLAS DEBUG] block preflight: reportedMax={}, packingLimit={}, requestedMip={}, effectiveMip={}, padding={}, pages={}, maxPageWidth={}, maxPageHeight={}, pagingRequired={}",
+                    rendererReportedMax,
+                    packingLimit,
+                    maxMipmapLevels,
+                    mipLevel,
+                    padding,
+                    result.pages().size(),
+                    maxPreflightWidth,
+                    maxPreflightHeight,
+                    pagingRequired
+                );
+            }
+
             virtualAtlas =
                 PagesOfAtlasVirtualAtlas.selectForCurrentStitch(
                     location,
-                    result.pages().size() > 1
+                    pagingRequired
                 );
 
             if (virtualAtlas) {
                 if (
-                    maxSupportedTextureSize
+                    rendererReportedMax
                         < PagesOfAtlasVirtualAtlas.CELL_SIZE
                 ) {
                     throw new IllegalStateException(
                         "The virtual atlas requires 16384x16384 texture support; reported maximum is "
-                            + maxSupportedTextureSize
+                            + rendererReportedMax
                     );
                 }
 
@@ -242,16 +330,24 @@ public abstract class SpriteLoaderMixin {
                     );
             }
         } catch (Throwable t) {
-            PagesOfAtlasVirtualAtlas.selectForCurrentStitch(
-                location,
-                false
-            );
-
             PagesOfAtlasClient.LOGGER.error(
                 "PagesOfAtlas preflight failed for {}",
                 location,
                 t
             );
+
+            if (blockAtlas) {
+                PagesOfAtlasRegistry.endAtlas();
+
+                if (t instanceof Error error) {
+                    throw error;
+                }
+
+                throw new IllegalStateException(
+                    "PagesOfAtlas cannot safely prepare the block atlas; refusing a monolithic fallback",
+                    t
+                );
+            }
 
             return;
         }

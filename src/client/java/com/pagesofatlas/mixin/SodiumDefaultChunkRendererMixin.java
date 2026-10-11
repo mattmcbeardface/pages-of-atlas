@@ -5,7 +5,9 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 
 import com.pagesofatlas.PagesOfAtlasPbrDemand;
+import com.pagesofatlas.PagesOfAtlasPbrFallbackTextures;
 import com.pagesofatlas.PagesOfAtlasPbrPages;
+import com.pagesofatlas.PagesOfAtlasIrisSamplerBindings;
 import com.pagesofatlas.PagesOfAtlasRegistry;
 
 import net.minecraft.client.Minecraft;
@@ -31,7 +33,7 @@ public abstract class SodiumDefaultChunkRendererMixin {
      * Sodium's second texture setUniform() invocation is u_BlockTex.
      *
      * Bind diffuse page zero normally, then expose POA diffuse
-     * pages 1-3 plus POA-owned PBR page 2.
+     * pages 1-3 plus their POA-owned PBR companions.
      */
     @Redirect(
         method = "render",
@@ -172,37 +174,34 @@ public abstract class SodiumDefaultChunkRendererMixin {
                     }
                 }
             }
+
+            pagesofatlas$bindPbrPage(
+                renderPass,
+                1,
+                "u_BlockNormalTex1",
+                "u_BlockSpecularTex1",
+                sampler,
+                plan.pageCount() > 1
+            );
+
+            pagesofatlas$bindPbrPage(
+                renderPass,
+                2,
+                "u_BlockNormalTex2",
+                "u_BlockSpecularTex2",
+                sampler,
+                plan.pageCount() > 2
+            );
+
+            pagesofatlas$bindPbrPage(
+                renderPass,
+                3,
+                "u_BlockNormalTex3",
+                "u_BlockSpecularTex3",
+                sampler,
+                plan.pageCount() > 3
+            );
         }
-
-        pagesofatlas$bindPbrPage(
-            renderPass,
-            1,
-            "u_BlockNormalTex1",
-            "u_BlockSpecularTex1",
-            pageZero,
-            sampler,
-            plan.pageCount() > 1
-        );
-
-        pagesofatlas$bindPbrPage(
-            renderPass,
-            2,
-            "u_BlockNormalTex2",
-            "u_BlockSpecularTex2",
-            pageZero,
-            sampler,
-            plan.pageCount() > 2
-        );
-
-        pagesofatlas$bindPbrPage(
-            renderPass,
-            3,
-            "u_BlockNormalTex3",
-            "u_BlockSpecularTex3",
-            pageZero,
-            sampler,
-            plan.pageCount() > 3
-        );
     }
 
 
@@ -211,21 +210,39 @@ public abstract class SodiumDefaultChunkRendererMixin {
         int page,
         String normalSamplerName,
         String specularSamplerName,
-        GpuTextureView fallback,
         GpuSampler sampler,
         boolean pageExists
     ) {
+        GpuTextureView normalFallback =
+            PagesOfAtlasPbrFallbackTextures.normalView();
+
+        GpuTextureView specularFallback =
+            PagesOfAtlasPbrFallbackTextures.specularView();
+
         if (!pageExists) {
             renderPass.setUniform(
                 normalSamplerName,
-                fallback,
+                normalFallback,
                 sampler
             );
 
             renderPass.setUniform(
                 specularSamplerName,
-                fallback,
+                specularFallback,
                 sampler
+            );
+
+            PagesOfAtlasIrisSamplerBindings.expectTexture(
+                normalSamplerName,
+                normalFallback,
+                page,
+                "normal-fallback"
+            );
+            PagesOfAtlasIrisSamplerBindings.expectTexture(
+                specularSamplerName,
+                specularFallback,
+                page,
+                "specular-fallback"
             );
 
             return;
@@ -241,20 +258,40 @@ public abstract class SodiumDefaultChunkRendererMixin {
                 page
             );
 
-        renderPass.setUniform(
-            normalSamplerName,
+        GpuTextureView boundNormal =
             normal != null
                 ? normal
-                : fallback,
+                : normalFallback;
+        GpuTextureView boundSpecular =
+            specular != null
+                ? specular
+                : specularFallback;
+
+        renderPass.setUniform(
+            normalSamplerName,
+            boundNormal,
             sampler
         );
 
         renderPass.setUniform(
             specularSamplerName,
-            specular != null
-                ? specular
-                : fallback,
+            boundSpecular,
             sampler
+        );
+
+        PagesOfAtlasIrisSamplerBindings.expectTexture(
+            normalSamplerName,
+            boundNormal,
+            page,
+            normal != null ? "normal-page" : "normal-fallback"
+        );
+        PagesOfAtlasIrisSamplerBindings.expectTexture(
+            specularSamplerName,
+            boundSpecular,
+            page,
+            specular != null
+                ? "specular-page"
+                : "specular-fallback"
         );
     }
 
@@ -274,6 +311,13 @@ public abstract class SodiumDefaultChunkRendererMixin {
                 sampler
             );
 
+            PagesOfAtlasIrisSamplerBindings.expectTexture(
+                samplerName,
+                fallback,
+                page,
+                "diffuse-fallback"
+            );
+
             return;
         }
 
@@ -285,6 +329,13 @@ public abstract class SodiumDefaultChunkRendererMixin {
                 samplerName,
                 fallback,
                 sampler
+            );
+
+            PagesOfAtlasIrisSamplerBindings.expectTexture(
+                samplerName,
+                fallback,
+                page,
+                "diffuse-fallback"
             );
 
             return;
@@ -306,6 +357,13 @@ public abstract class SodiumDefaultChunkRendererMixin {
                 sampler
             );
 
+            PagesOfAtlasIrisSamplerBindings.expectTexture(
+                samplerName,
+                fallback,
+                page,
+                "diffuse-fallback"
+            );
+
             return;
         }
 
@@ -313,6 +371,13 @@ public abstract class SodiumDefaultChunkRendererMixin {
             samplerName,
             texture.getTextureView(),
             sampler
+        );
+
+        PagesOfAtlasIrisSamplerBindings.expectTexture(
+            samplerName,
+            texture.getTextureView(),
+            page,
+            "diffuse-page"
         );
     }
 }
